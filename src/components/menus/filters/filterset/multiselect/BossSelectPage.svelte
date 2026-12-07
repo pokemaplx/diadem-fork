@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PokemonSelect from "@/components/menus/filters/filterset/multiselect/PokemonSelect.svelte";
 	import * as m from "@/lib/paraglide/messages";
-	import SearchBar from "@/components/ui/input/SearchBar.svelte";
+	import PokemonSearchBar from "@/components/menus/filters/filterset/multiselect/PokemonSearchBar.svelte";
 	import type { PokemonVisual } from "@/lib/types/mapObjectData/pokemon";
 	import { slide } from "svelte/transition";
 
@@ -20,11 +20,12 @@
 	} = $props();
 
 	let query: string = $state("");
+	let family: boolean = $state(false);
 
 	const uniqueLevels = $derived([...new Set(bosses.map((b) => b.level))].sort((a, b) => a - b));
 </script>
 
-<SearchBar placeholder={m.search_placeholder_pokemon()} class="mb-2 mt-1" bind:query />
+<PokemonSearchBar bind:query bind:family />
 
 <div class="space-y-5 mt-2">
 	{#if !query && selected.length > 0}
@@ -44,7 +45,10 @@
 			{selected}
 			{onselect}
 			{query}
+			{family}
+			searchList={bosses}
 			title={getLevelTitle(level)}
+			onbulk={(list, isSelected) => list.forEach((pokemon) => onselect(pokemon, isSelected))}
 		/>
 	{/each}
 </div>

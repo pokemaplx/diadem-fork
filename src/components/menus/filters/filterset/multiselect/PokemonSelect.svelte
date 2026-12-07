@@ -1,13 +1,12 @@
 <script lang="ts">
-	import { mGeneration, mPokemon, mType } from "@/lib/services/ingameLocale";
-	import { getMasterPokemon } from "@/lib/services/masterfile";
+	import { mPokemon } from "@/lib/services/ingameLocale";
+	import { searchPokemon } from "@/lib/features/filters/pokemonSearch";
 	import { resize } from "@/lib/services/assets";
 	import { getIconPokemon } from "@/lib/services/uicons.svelte.js";
 	import type { PokemonVisual } from "@/lib/types/mapObjectData/pokemon";
 	import { m } from "@/lib/paraglide/messages";
 	import { tick } from "svelte";
 	import { slide } from "svelte/transition";
-	import type { HighlightRanges } from "@nozbe/microfuzz";
 	import { createFuzzySearch, highlightSearchMatches } from "@/lib/services/search.svelte.js";
 	import MultiSelect from "@/components/menus/filters/filterset/multiselect/MultiSelect.svelte";
 	import MultiSelectItem from "@/components/menus/filters/filterset/multiselect/MultiSelectItem.svelte";
@@ -21,23 +20,28 @@
 		onbulk = undefined,
 		title,
 		query = $bindable(undefined),
-		family = false
+		family = false,
+		searchList = undefined
 	}: {
 		pokemonList: PokemonVisual[];
 		selected: PokemonVisual[];
 		onselect: (pokemon: PokemonVisual, isSelected: boolean) => void;
-		// acts on everything listed, not just the rendered page
+		// called with every listed Pokémon that has to change, not just the rendered page
 		onbulk?: (pokemon: PokemonVisual[], isSelected: boolean) => void;
 		title: string;
 		query?: string;
 		// also list the evolution families of the matches
 		family?: boolean;
+		// search this list instead, so families are found across several pickers
+		searchList?: PokemonVisual[];
 	} = $props();
 
 	const searchable = $derived(query !== undefined);
 	const searcher = $derived(
 		searchable
-			? createFuzzySearch(pokemonList, { getText: (p: PokemonVisual) => [mPokemon(p)] })
+			? createFuzzySearch(searchList ?? pokemonList, {
+					getText: (p: PokemonVisual) => [mPokemon(p)]
+				})
 			: undefined
 	);
 	const selectedValues = $derived(new Set(selected.map(getKey)));
@@ -60,61 +64,14 @@
 		);
 	}
 
-	// comma-separated terms, each a dex number, generation, type or (fuzzy) name
-	let results = $derived.by(() => {
-		const terms = (query ?? "")
-			.split(",")
-			.map((t) => t.trim().toLowerCase())
-			.filter(Boolean);
-		if (!searcher || terms.length === 0) return null;
-
-		const types = Array.from({ length: 18 }, (_, i) => mType(i + 1).toLowerCase());
-		const found = new Map<string, { item: PokemonVisual; ranges?: HighlightRanges }>();
-		for (const term of terms) {
-			const dex = /^#?\d+$/.test(term) ? Number(term.replace("#", "")) : undefined;
-			const generation = Number(term.match(/^gen(?:eration)?\s*(\d+)$/)?.[1]);
-			const type = types.indexOf(term) + 1;
-
-			const exact = pokemonList.filter((p) => {
-				if (dex !== undefined) return p.pokemon_id === dex;
-
-				const master = getMasterPokemon(p.pokemon_id, p.form, p.temp_evolution_id);
-				if (!master) return false;
-				if (type) return master.types.includes(type);
-				return (
-					master.generation === generation || mGeneration(master.generation).toLowerCase() === term
-				);
-			});
-
-			for (const item of exact) found.set(getKey(item), found.get(getKey(item)) ?? { item });
-			if (exact.length > 0 || dex !== undefined || type || !isNaN(generation)) continue;
-
-			for (const { item, matches } of searcher(term)) {
-				found.set(getKey(item), { item, ranges: matches[0] ?? undefined });
-			}
-		}
-
-		if (family) {
-			const families = new Set(
-				[...found.values()].map(({ item }) => getMasterPokemon(item.pokemon_id)?.family)
-			);
-			for (const item of pokemonList) {
-				const itemFamily = getMasterPokemon(item.pokemon_id)?.family;
-				if (itemFamily && families.has(itemFamily) && !found.has(getKey(item))) {
-					found.set(getKey(item), { item });
-				}
-			}
-		}
-
-		return found;
-	});
+	let results = $derived(
+		searcher ? searchPokemon(searchList ?? pokemonList, query ?? "", searcher, family) : null
+	);
 
 	let sortedList = $derived(
-		(results ? [...results.values()].map((r) => r.item) : [...pokemonList]).sort(
-			comparePokemonVisual
-		)
+		pokemonList.filter((p) => !results || results.has(p)).sort(comparePokemonVisual)
 	);
-	const unpicked = $derived(sortedList.filter((p) => !selectedValues.has(getKey(p))).length);
+	const unpicked = $derived(sortedList.filter((p) => !selectedValues.has(getKey(p))));
 </script>
 
 {#if sortedList.length > 0}
@@ -130,11 +87,11 @@
 					variant="ghost"
 					size="sm"
 					class="h-7 px-2 text-xs"
-					onclick={() => onbulk(sortedList, unpicked > 0)}
+					onclick={() => onbulk(unpicked.length > 0 ? unpicked : sortedList, unpicked.length > 0)}
 				>
-					{#if unpicked > 0}
+					{#if unpicked.length > 0}
 						<ListChecks class="size-3.5" />
-						{m.select_all_count({ count: unpicked })}
+						{m.select_all_count({ count: unpicked.length })}
 					{:else}
 						<ListX class="size-3.5" />
 						{m.deselect_all_count({ count: sortedList.length })}
@@ -162,7 +119,7 @@
 						loading="lazy"
 					/>
 					<div class="grow text-center align-middle flex items-center px-1">
-						<span class="h-fit" {@attach highlightSearchMatches(results?.get(key)?.ranges)}>
+						<span class="h-fit" {@attach highlightSearchMatches(results?.get(pokemon))}>
 							{name}
 						</span>
 					</div>
