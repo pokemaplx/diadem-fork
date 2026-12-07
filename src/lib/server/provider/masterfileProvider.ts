@@ -19,6 +19,7 @@ type RawMasterFile = {
 			mythical?: boolean;
 			ultraBeast?: boolean;
 			family?: number;
+			genId?: number;
 			stats?: {
 				attack: number;
 				defense: number;
@@ -49,6 +50,7 @@ function makePokemon(
 		defaultFormId: data.defaultFormId,
 		types: data.types ? Object.keys(data.types || {}).map(Number) : basePokemon?.types || [],
 		family: data.family ?? basePokemon?.family ?? 0,
+		generation: data.genId ?? basePokemon?.generation ?? 0,
 		baseAtk: data?.stats?.attack ?? basePokemon?.baseAtk ?? 0,
 		baseDef: data?.stats?.defense ?? basePokemon?.baseDef ?? 0,
 		baseSta: data?.stats?.stamina ?? basePokemon?.baseSta ?? 0

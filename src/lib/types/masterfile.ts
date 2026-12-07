@@ -10,6 +10,7 @@ export type MasterPokemon = {
 	defaultFormId?: number;
 	types: [number] | [number, number];
 	family: number;
+	generation: number;
 	baseAtk: number;
 	baseDef: number;
 	baseSta: number;
